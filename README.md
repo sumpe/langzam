@@ -1,4 +1,4 @@
-# tungomål
+# langzam
 
 Shazam for languages: press a button, let it hear a few seconds of speech, and it
 guesses which language is being spoken.
