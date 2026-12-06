@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>tungomål — test clips</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 2rem; }
+  table { border-collapse: collapse; }
+  td, th { padding: .25rem .7rem; border-bottom: 1px solid #ddd; text-align: left; }
+  .miss { background: #fde9c8; }
+</style>
+</head>
+<body>
+<h1>Test clips</h1>
+<p>Runs every clip in <code>test/clips/</code> (make them with <code>tools/make_test_clips.sh</code>).</p>
+<p id="summary">Loading model…</p>
+<table>
+  <thead><tr><th>Expected</th><th>Voice</th><th>Result</th><th>Top 3</th><th>Time</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script type="module">
+import { loadDetector, decodeAudio, languageName } from './lid.js';
+
+const summary = document.getElementById('summary');
+const rows = document.getElementById('rows');
+const detect = await loadDetector();
+
+const tsv = await (await fetch('test/sentences.tsv')).text();
+const clips = tsv.trim().split('\n').slice(1).map((line) => {
+  const [lang, voice] = line.split('\t');
+  return { lang, voice };
+});
+
+let hits = 0;
+for (const [i, { lang, voice }] of clips.entries()) {
+  summary.textContent = `Running ${i + 1} of ${clips.length}…`;
+  const audio = await decodeAudio(await (await fetch(`test/clips/${lang}.wav`)).arrayBuffer());
+  const t0 = performance.now();
+  const ranked = await detect(audio);
+  const ms = performance.now() - t0;
+  const ok = ranked[0].code === lang;
+  if (ok) hits++;
+  const tr = document.createElement('tr');
+  if (!ok) tr.className = 'miss';
+  tr.innerHTML = `<td>${languageName(lang)}</td><td>${voice}</td><td>${ok ? '✓ right' : '✗ wrong'}</td>`
+    + `<td>${ranked.slice(0, 3).map((r) => `${r.name} ${(r.p * 100).toFixed(0)}%`).join(', ')}</td>`
+    + `<td>${(ms / 1000).toFixed(2)} s</td>`;
+  rows.append(tr);
+}
+summary.textContent = `${hits} of ${clips.length} right on the first guess.`;
+</script>
+</body>
+</html>

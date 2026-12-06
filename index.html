@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tungomål</title>
+<style>
+  :root { --ink: #1d2433; --muted: #6b7280; --accent: #2f5fd0; --bar: #dbe4f8; --bg: #fbfaf7; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 17px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); }
+  main { max-width: 30rem; margin: 0 auto; padding: 3rem 1.25rem; text-align: center; }
+  h1 { font-size: 1.6rem; margin: 0 0 2rem; }
+  #listen {
+    width: 9rem; height: 9rem; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--accent); color: white; font: 600 1.1rem system-ui, sans-serif;
+    box-shadow: 0 6px 20px rgb(47 95 208 / .35); transition: transform .15s;
+  }
+  #listen:disabled { background: #9aa8c7; cursor: default; box-shadow: none; }
+  #listen.recording { animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.06); } }
+  #status { min-height: 1.5em; color: var(--muted); margin: 1.25rem 0; }
+  .file { color: var(--muted); font-size: .9rem; }
+  .file input { display: block; margin: .4rem auto 0; font-size: .85rem; }
+  ol { list-style: none; padding: 0; margin: 2rem 0 0; text-align: left; }
+  li { position: relative; padding: .55rem .8rem; margin-bottom: .4rem; border-radius: .4rem; overflow: hidden; }
+  li .fill { position: absolute; inset: 0 auto 0 0; background: var(--bar); z-index: -1; }
+  li:first-child { font-weight: 700; font-size: 1.25rem; }
+  li:first-child .fill { background: #b9cbf2; }
+  li .pct { float: right; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Which language is this?</h1>
+  <button id="listen" disabled>Loading…</button>
+  <p id="status">Downloading the model (about 100 MB, only the first time)…</p>
+  <label class="file">…or pick an audio file
+    <input type="file" id="file" accept="audio/*" disabled>
+  </label>
+  <ol id="results"></ol>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>
