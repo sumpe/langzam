@@ -37,7 +37,8 @@ h1{margin:0;font-weight:600;font-size:clamp(2rem,8vw,2.7rem);line-height:1.1;let
 .sub{margin:8px 0 0;color:var(--muted);font-style:italic;font-size:1.2rem}
 
 /* The radio: a walnut cabinet holding the dial glass and one big knob */
-.radio{margin:28px 0 0;padding:14px 14px 20px;border-radius:14px;background:linear-gradient(var(--cabinet),var(--cabinet-dark));box-shadow:inset 0 1px 0 rgb(255 255 255 / .08),0 14px 28px -18px rgb(30 15 5 / .7)}
+.layout{margin-top:28px}
+.radio{margin:0;padding:14px 14px 20px;border-radius:14px;background:linear-gradient(var(--cabinet),var(--cabinet-dark));box-shadow:inset 0 1px 0 rgb(255 255 255 / .08),0 14px 28px -18px rgb(30 15 5 / .7)}
 .glass{
   --glow:0;
   position:relative;height:118px;border-radius:8px;overflow:hidden;
@@ -70,12 +71,15 @@ h1{margin:0;font-weight:600;font-size:clamp(2rem,8vw,2.7rem);line-height:1.1;let
 .status{margin:0;min-height:1.5em;color:var(--on-wood);font-style:italic;font-size:.95rem;text-align:center;opacity:.85}
 
 /* What it heard: best guess first, the runners-up as a menu with dotted leaders */
-.results{margin:26px 0 0;padding:0;list-style:none}
+.panel{margin-top:26px}
+.results{margin:0;padding:0;list-style:none}
 .results:empty{display:none}
+.empty{display:none;margin:0;color:var(--muted);font-style:italic}
 .results li{display:flex;align-items:baseline;gap:10px;padding:5px 0}
 .results .dots{flex:1;min-width:24px;height:4px;background:radial-gradient(circle,var(--edge) 1.1px,transparent 1.7px) 0 0/8px 4px repeat-x}
 .results .pct{font-variant-numeric:tabular-nums;font-style:italic;color:var(--muted)}
-.results li:first-child{padding:0 0 10px;margin-bottom:6px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.results li:first-child{padding:0 0 10px;margin-bottom:6px;flex-wrap:wrap}
+.results li:first-child:not(:only-child){border-bottom:1px solid var(--line)}
 .results li:first-child .name{font-weight:600;font-size:1.9rem;line-height:1.2}
 .results li:first-child .pct{font-size:1.2rem}
 .results .native{flex-basis:100%;order:3;color:var(--muted);font-style:italic}
@@ -92,6 +96,16 @@ h1{margin:0;font-weight:600;font-size:clamp(2rem,8vw,2.7rem);line-height:1.1;let
   .file:hover{color:var(--ink);text-decoration-color:currentColor}
 }
 @media (max-width:400px){main{padding-left:16px;padding-right:16px}.radio{padding:10px 10px 18px}}
+
+/* Wide screens: the radio on the left, its guesses in a panel on the right,
+   ruled off at the top like the Tincture Project's menu board */
+@media (min-width:880px){
+  main{max-width:1060px}
+  .layout{display:grid;grid-template-columns:minmax(0,540px) minmax(300px,1fr);gap:clamp(40px,5vw,72px);align-items:start}
+  .panel{margin:0;padding-top:14px;border-top:2px solid var(--ink)}
+  .results:empty + .empty{display:block}
+  .foot{max-width:1020px}
+}
 </style>
 </head>
 <body>
@@ -99,24 +113,31 @@ h1{margin:0;font-weight:600;font-size:clamp(2rem,8vw,2.7rem);line-height:1.1;let
   <h1>Langzam</h1>
   <p class="sub">Which language is that?</p>
 
-  <section class="radio" aria-label="Listener">
-    <div class="glass" aria-hidden="true">
-      <div class="needle"></div>
-      <div class="scale">
-        <div class="row upper"></div>
-        <div class="row lower"></div>
-      </div>
-      <div class="marks"></div>
-    </div>
-    <div class="controls">
-      <button class="knob" id="listen" disabled>Loading</button>
-      <p class="status" id="status" aria-live="polite">Downloading the model, about 100 MB the first time.</p>
-    </div>
-  </section>
+  <div class="layout">
+    <div>
+      <section class="radio" aria-label="Listener">
+        <div class="glass" aria-hidden="true">
+          <div class="needle"></div>
+          <div class="scale">
+            <div class="row upper"></div>
+            <div class="row lower"></div>
+          </div>
+          <div class="marks"></div>
+        </div>
+        <div class="controls">
+          <button class="knob" id="listen" disabled>Loading</button>
+          <p class="status" id="status" aria-live="polite">Downloading the model, about 100 MB the first time.</p>
+        </div>
+      </section>
 
-  <ol class="results" id="results" aria-label="Most likely languages"></ol>
+      <label class="file">or open a sound file<input type="file" id="file" accept="audio/*" disabled></label>
+    </div>
 
-  <label class="file">or open a sound file<input type="file" id="file" accept="audio/*" disabled></label>
+    <section class="panel" aria-label="Guesses">
+      <ol class="results" id="results" aria-label="Most likely languages"></ol>
+      <p class="empty">Nothing heard yet. Press Listen, or open a sound file, and the guesses appear here.</p>
+    </section>
+  </div>
 </main>
 <footer class="foot">By Piotrek</footer>
 <script type="module" src="app.js"></script>
