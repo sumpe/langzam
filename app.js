@@ -1,8 +1,11 @@
 import { loadDetector, decodeAudio, loudness } from './lid.js';
 import { createDial } from './dial.js';
 
-const LISTEN_SECONDS = 6;
-const SILENCE = 0.005; // RMS below this counts as "heard nothing"
+const QUIET_SECONDS = 5; // stop by itself after this long without sound
+const MAX_SECONDS = 30; // Whisper only hears the first 30 seconds anyway
+const SOUND = 0.015; // mic RMS above this counts as someone speaking
+const SILENCE = 0.005; // whole-file RMS below this counts as "heard nothing"
+const READY = 'Press Listen, then Stop when they’ve finished.';
 
 const knob = document.getElementById('listen');
 const fileInput = document.getElementById('file');
@@ -23,45 +26,86 @@ dial.warm(1);
 
 knob.disabled = fileInput.disabled = false;
 knob.textContent = 'Listen';
-status.textContent = `Press Listen and let it hear ${LISTEN_SECONDS} seconds of speech.`;
+status.textContent = READY;
 
-knob.addEventListener('click', async () => {
+let stopListening = null; // set while the mic is open
+
+knob.addEventListener('click', () => (stopListening ? stopListening() : listen()));
+
+async function listen() {
   let stream;
+  knob.disabled = true; // while the browser asks for the mic
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch {
     status.textContent = 'The microphone is blocked. Allow it in the browser’s site settings, or open a sound file.';
+    knob.disabled = false;
     return;
   }
-  setBusy(true);
+  knob.disabled = false;
+  results.replaceChildren();
+  fileInput.disabled = true;
+  knob.textContent = 'Stop';
 
-  // Mic loudness makes the needle tremble while it sweeps the band.
+  // Mic loudness drives the needle's tremble and the stop-when-quiet timer.
   const meter = new AudioContext();
   const analyser = meter.createAnalyser();
   meter.createMediaStreamSource(stream).connect(analyser);
   const samples = new Float32Array(analyser.fftSize);
-  dial.scan(() => {
-    analyser.getFloatTimeDomainData(samples);
-    return Math.min(1, loudness(samples) * 8);
-  });
+  let level = 0;
+  dial.scan(() => Math.min(1, level * 8));
 
   const recorder = new MediaRecorder(stream);
   const chunks = [];
   recorder.ondataavailable = (e) => chunks.push(e.data);
   const stopped = new Promise((resolve) => (recorder.onstop = resolve));
   recorder.start();
-  status.textContent = 'Listening…';
-  for (let s = LISTEN_SECONDS; s > 0; s--) {
-    knob.textContent = `${s}`;
-    await new Promise((r) => setTimeout(r, 1000));
-  }
+
+  const started = performance.now();
+  let lastSound = started;
+  let heard = false;
+  await new Promise((done) => {
+    const finish = () => {
+      clearInterval(timer);
+      done();
+    };
+    const timer = setInterval(() => {
+      analyser.getFloatTimeDomainData(samples);
+      level = loudness(samples);
+      const now = performance.now();
+      if (level > SOUND) {
+        lastSound = now;
+        heard = true;
+      }
+      const quiet = (now - lastSound) / 1000;
+      if (quiet >= QUIET_SECONDS || now - started >= MAX_SECONDS * 1000) finish();
+      else say(quiet >= 2 ? `Quiet. Stopping in ${Math.ceil(QUIET_SECONDS - quiet)}…` : 'Listening…');
+    }, 50);
+    stopListening = finish;
+  });
+  stopListening = null;
+  knob.disabled = true;
+
   recorder.stop();
   await stopped;
   stream.getTracks().forEach((t) => t.stop());
   meter.close();
 
+  if (!heard) {
+    dial.rest();
+    status.textContent = 'It heard only silence. Move closer to the speaker and try again.';
+    setBusy(false);
+    return;
+  }
+  setBusy(true);
   await identify(await new Blob(chunks).arrayBuffer());
-});
+}
+
+// Change the status line only when the words change, so screen readers
+// aren't flooded while the mic is open.
+function say(text) {
+  if (status.textContent !== text) status.textContent = text;
+}
 
 fileInput.addEventListener('change', async () => {
   const file = fileInput.files[0];
