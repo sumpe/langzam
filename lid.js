@@ -16,8 +16,10 @@ export const MODEL_ID = 'onnx-community/whisper-base';
 
 const displayNames = new Intl.DisplayNames(['en'], { type: 'language' });
 const CODE_FIX = { jw: 'jv' }; // Whisper uses an old code for Javanese.
+const NAME_FIX = { ba: 'Bashkir', bo: 'Tibetan' }; // Chrome has no English name for these.
 
 export function languageName(code) {
+  if (NAME_FIX[code]) return NAME_FIX[code];
   try {
     return displayNames.of(CODE_FIX[code] ?? code);
   } catch {

@@ -1,52 +1,64 @@
 import { loadDetector, decodeAudio, loudness } from './lid.js';
+import { createDial } from './dial.js';
 
 const LISTEN_SECONDS = 6;
 const SILENCE = 0.005; // RMS below this counts as "heard nothing"
 
-const button = document.getElementById('listen');
+const knob = document.getElementById('listen');
 const fileInput = document.getElementById('file');
 const status = document.getElementById('status');
 const results = document.getElementById('results');
+const dial = createDial(document.querySelector('.glass'));
 
+// The glass warms up as the model downloads.
 const progress = {};
 const detect = await loadDetector((e) => {
   if (e.status !== 'progress' || !e.total) return;
   progress[e.file] = [e.loaded, e.total];
   const [loaded, total] = Object.values(progress).reduce(([a, b], [c, d]) => [a + c, b + d], [0, 0]);
-  status.textContent = `Downloading the model… ${Math.round((100 * loaded) / total)}%`;
+  dial.warm(loaded / total);
+  status.textContent = `Downloading the model, ${Math.round((100 * loaded) / total)}%`;
 });
+dial.warm(1);
 
-button.disabled = fileInput.disabled = false;
-button.textContent = 'Listen';
-status.textContent = `Press and let it hear ${LISTEN_SECONDS} seconds of speech.`;
+knob.disabled = fileInput.disabled = false;
+knob.textContent = 'Listen';
+status.textContent = `Press Listen and let it hear ${LISTEN_SECONDS} seconds of speech.`;
 
-button.addEventListener('click', async () => {
+knob.addEventListener('click', async () => {
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch {
-    status.textContent = 'Microphone access was blocked.';
+    status.textContent = 'The microphone is blocked. Allow it in the browser’s site settings, or open a sound file.';
     return;
   }
-  results.replaceChildren();
-  button.disabled = true;
-  button.classList.add('recording');
+  setBusy(true);
+
+  // Mic loudness makes the needle tremble while it sweeps the band.
+  const meter = new AudioContext();
+  const analyser = meter.createAnalyser();
+  meter.createMediaStreamSource(stream).connect(analyser);
+  const samples = new Float32Array(analyser.fftSize);
+  dial.scan(() => {
+    analyser.getFloatTimeDomainData(samples);
+    return Math.min(1, loudness(samples) * 8);
+  });
 
   const recorder = new MediaRecorder(stream);
   const chunks = [];
   recorder.ondataavailable = (e) => chunks.push(e.data);
   const stopped = new Promise((resolve) => (recorder.onstop = resolve));
   recorder.start();
-
+  status.textContent = 'Listening…';
   for (let s = LISTEN_SECONDS; s > 0; s--) {
-    button.textContent = `${s}`;
-    status.textContent = 'Listening…';
+    knob.textContent = `${s}`;
     await new Promise((r) => setTimeout(r, 1000));
   }
   recorder.stop();
   await stopped;
   stream.getTracks().forEach((t) => t.stop());
-  button.classList.remove('recording');
+  meter.close();
 
   await identify(await new Blob(chunks).arrayBuffer());
 });
@@ -54,46 +66,77 @@ button.addEventListener('click', async () => {
 fileInput.addEventListener('change', async () => {
   const file = fileInput.files[0];
   if (!file) return;
-  results.replaceChildren();
-  button.disabled = true;
+  setBusy(true);
+  dial.scan();
   await identify(await file.arrayBuffer());
   fileInput.value = '';
 });
 
+function setBusy(busy) {
+  knob.disabled = fileInput.disabled = busy;
+  if (busy) results.replaceChildren();
+  else knob.textContent = 'Listen';
+}
+
 async function identify(arrayBuffer) {
-  button.textContent = '…';
-  status.textContent = 'Thinking…';
+  knob.textContent = '…';
+  status.textContent = 'Working out the language…';
   try {
     const audio = await decodeAudio(arrayBuffer);
     if (loudness(audio) < SILENCE) {
-      status.textContent = "I didn't hear anything. Try again closer to the sound.";
+      dial.rest();
+      status.textContent = 'It heard only silence. Move closer to the speaker and try again.';
       return;
     }
-    const t0 = performance.now();
     const ranked = await detect(audio);
-    status.textContent = `Took ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
-    show(ranked.slice(0, 5));
+    dial.tune(ranked);
+    show(ranked.slice(0, 5).filter((r, i) => i === 0 || r.p >= 0.01));
+    status.textContent = 'Press Listen to try another.';
   } catch (err) {
     console.error(err);
-    status.textContent = `Something went wrong: ${err.message}`;
+    dial.rest();
+    status.textContent = `That didn’t work: ${err.message}`;
   } finally {
-    button.disabled = false;
-    button.textContent = 'Listen';
+    setBusy(false);
   }
 }
 
 function show(top) {
   results.replaceChildren(
-    ...top.map(({ name, p }) => {
+    ...top.map(({ code, name, p }, i) => {
       const li = document.createElement('li');
-      const fill = document.createElement('span');
-      fill.className = 'fill';
-      fill.style.width = `${Math.max(p * 100, 1)}%`;
-      const pct = document.createElement('span');
-      pct.className = 'pct';
-      pct.textContent = `${(p * 100).toFixed(p < 0.1 ? 1 : 0)}%`;
-      li.append(fill, name, pct);
+      li.append(span('name', name), span('dots'), span('pct', percent(p)));
+      const native = i === 0 && nativeName(code);
+      if (native && native.toLowerCase() !== name.toLowerCase()) {
+        const n = span('native', native);
+        n.lang = code;
+        li.append(n);
+      }
       return li;
     }),
   );
+}
+
+function span(className, text = '') {
+  const el = document.createElement('span');
+  el.className = className;
+  el.textContent = text;
+  if (className === 'dots') el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
+function percent(p) {
+  if (p >= 0.995) return '99%+';
+  if (p < 0.01) return 'under 1%';
+  return `${Math.round(p * 100)}%`;
+}
+
+// The language's name for itself, e.g. "svenska" for Swedish.
+function nativeName(code) {
+  try {
+    const own = new Intl.DisplayNames([code], { type: 'language' }).of(code);
+    return own && own !== code ? own : null;
+  } catch {
+    return null;
+  }
 }
